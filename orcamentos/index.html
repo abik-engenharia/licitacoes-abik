@@ -15,7 +15,7 @@ button.p,.bt.p{background:var(--t);border-color:var(--t);color:#fff}button.p:hov
 input,select{font:inherit;width:100%;padding:8px 11px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:var(--t)}
 input:disabled,select:disabled{background:var(--f);color:var(--m)}
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-label{font-size:12px;font-weight:500;color:var(--m);display:block}label>input,label>select{margin-top:4px;font-size:14px;font-weight:400}
+input[type=checkbox]{width:auto;margin-right:6px}label{font-size:12px;font-weight:500;color:var(--m);display:block}label>input,label>select{margin-top:4px;font-size:14px;font-weight:400}
 .card{background:#fff;border:1px solid var(--b);border-radius:16px;padding:20px;margin:0 0 16px;box-shadow:var(--sh)}
 .card h2{font-size:16px;font-weight:650;margin:0 0 14px}
 .g{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
@@ -108,10 +108,13 @@ async function importa(){const f=$('#fa').files[0],nome=$('#nn').value.trim();if
 let O=null;
 const bdiCalc=b=>{const n=k=>(+b[k]||0)/100;const i=n('pis')+n('cofins')+n('iss')+n('cprb');return((1+n('ac')+n('s')+n('r')+n('g'))*(1+n('df'))*(1+n('l'))/(1-i)-1)*100};
 async function abre(id){const[dados,bases]=await Promise.all([api('abre',{id}),api('bases')]);O=dados;const o=O.o,l=o.lic||{},b=o.bdi||{},trav=o.situacao!=='rascunho';
- const conf=new Map((O.conf||[]).map(c=>[c.item_id,c])),resumo={};for(const c of conf.values())resumo[c.situacao]=(resumo[c.situacao]||0)+1;
- const selB=(fonte,cur)=>`<label style="width:340px">Base ${fonte}<select id="b${fonte}" ${trav?'disabled':''}><option value="">— não conferir —</option>${bases.filter(x=>x.fonte===fonte).map(x=>`<option value="${x.id}" ${x.id==cur?'selected':''}>${E(nomeBase(x))}</option>`).join('')}</select></label>`;
- const difD=[o.base_sinapi_id,o.base_seinfra_id].some(v=>{const x=bases.find(y=>y.id==v);return x&&l.desonerado!=null&&x.desonerado!==l.desonerado});
- const celB=i=>{const c=conf.get(i.id);return`<td class="n np">${c?Q(c.preco):''}</td><td class="np">${c&&c.situacao!=='sem base'?`<span class="${c.situacao==='ok'?'':'av'}">${E(c.situacao)}${c.situacao==='unidade diferente'?' ('+E(c.unidade)+')':''}</span>`:''}</td>`};
+ const marc=(o.base_ids||[]).map(String),curto=x=>x?`${x.versao||x.fonte+' '+x.uf} ${x.mes.slice(5)}/${x.mes.slice(0,4)}${!x.versao&&x.desonerado?' desonerada':''}`:'',base=id=>bases.find(y=>String(y.id)===String(id));
+ const selB=fonte=>{const bs=bases.filter(x=>x.fonte===fonte),anos=[...new Set(bs.map(x=>x.mes.slice(0,4)))].sort().reverse();
+  return`<div style="width:340px"><b>Bases ${fonte}</b>${anos.map(a=>{const d=bs.filter(x=>x.mes.startsWith(a));return`<details ${d.some(x=>marc.includes(String(x.id)))?'open':''}><summary>${a}</summary>${d.map(x=>`<label><input type="checkbox" data-base value="${x.id}" ${marc.includes(String(x.id))?'checked':''} ${trav?'disabled':''}>${E(nomeBase(x))}</label>`).join('')}</details>`}).join('')||'<p class="mu">Nenhuma base enviada.</p>'}</div>`};
+ const sitB=c=>c.situacao==='ok'?'bate: '+c.bases.map(i=>curto(base(i))).join(' ou '):c.situacao+(c.situacao==='unidade diferente'?' ('+c.unidade+')':'')+(c.bases?' · '+curto(base(c.bases[0])):'');
+ const conf=new Map((O.conf||[]).map(c=>[c.item_id,c])),resumo={},bdiEmb=new Set();for(const c of conf.values()){if(c.situacao!=='sem base'){const k=sitB(c);resumo[k]=(resumo[k]||0)+1}if(+c.fator>1)bdiEmb.add(+((c.fator-1)*100).toFixed(2))}
+ const difD=l.desonerado!=null&&[...conf.values()].some(c=>c.situacao==='ok'&&c.bases.every(i=>{const x=base(i);return x&&x.desonerado!==l.desonerado}));
+ const celB=i=>{const c=conf.get(i.id);return`<td class="n np">${c?Q(c.preco):''}</td><td class="np">${c&&c.situacao!=='sem base'?`<span class="${c.situacao==='ok'?'':'av'}">${E(sitB(c))}</span>`:''}</td>`};
  const sv=O.itens.filter(i=>i.tipo==='servico'),temP=sv.some(i=>i.total_final!=null),totP=sv.reduce((s,i)=>s+(+i.total_final||0),0);
  const bdi=b.bdi_calc!=null?+(+b.bdi_calc).toFixed(2):null,casas=l.casas??2,uref=i=>i.unit_planilha==null?null:bdi==null?+i.unit_planilha:arred(i.unit_planilha*(1+bdi/100),l.regra_arred,casas);
  const ref=+(l.valor_orgao??(bdi==null?o.total_planilha:sv.reduce((s,i)=>s+(i.unit_planilha==null?0:arred(i.quantidade*uref(i),l.regra_arred,2)),0).toFixed(2)));
@@ -134,9 +137,9 @@ ${inp('casas','Casas decimais',l.casas??2,'number')}${inp('bdi_max_edital','BDI 
 <div class="fx" id="bdifx"></div><div class="row" style="margin-top:10px"><button class="p" id="salva" ${trav?'disabled':''}>Salvar regras e BDI</button></div></div>
 <div class="card np"><h2>Desconto</h2><p class="mu">Aplicado sobre o preço com o BDI do órgão, arredondado uma vez pela regra do edital. A sobra de centavos vai para o item escolhido ou, se vazio, para o de maior total e depois um de quantidade 1. Quantidade, código e descrição nunca mudam.</p>
 <div class="row"><label style="width:140px">Desconto (%)<input id="dd" inputmode="decimal" value="${o.desconto_pedido!=null?Q(o.desconto_pedido):''}" ${trav?'disabled':''}></label><label style="width:160px">Item da sobra (opcional)<input id="di" placeholder="Ex.: 1.1" value="${E(o.item_sobra||'')}" ${trav?'disabled':''}></label><button id="sim" ${trav?'disabled':''}>Simular</button><button class="p" id="apl" ${trav?'disabled':''}>Aplicar</button></div><div id="simr"></div></div>
-<div class="card np"><h2>Conferir com as bases de preço</h2><p class="mu">Compara o unitário do órgão com o da base, os dois sem BDI. Não muda nenhum preço. <a href="#bases">Enviar base</a></p>
-<div class="row">${selB('SINAPI',o.base_sinapi_id)}${selB('SEINFRA',o.base_seinfra_id)}<button id="conf" ${trav?'disabled':''}>Conferir</button></div>
-${difD?'<div class="al">A desoneração da base é diferente da do edital.</div>':''}${Object.keys(resumo).length?`<div class="fx">${Object.entries(resumo).map(([k,v])=>`${E(k)}: <b>${v}</b>`).join(' · ')}</div>`:''}</div>
+<div class="card np"><h2>Conferir com as bases de preço</h2><p class="mu">Marque as bases (pode ser mais de um ano). O sistema mostra em qual delas o preço de cada item bate. Não muda nenhum preço. <a href="#bases">Enviar base</a></p>
+<div class="row">${selB('SINAPI')}${selB('SEINFRA')}<button id="conf" ${trav?'disabled':''}>Conferir</button></div>
+${[...bdiEmb].map(v=>`<div class="al">A planilha parece já ter BDI de cerca de ${P(v)}; confira o edital antes de informar BDI.</div>`).join('')}${difD?'<div class="al">Há item que só bate em base com desoneração diferente da do edital.</div>':''}${Object.keys(resumo).length?`<div class="fx">${Object.entries(resumo).map(([k,v])=>`${E(k)}: <b>${v}</b>`).join(' · ')}</div>`:''}</div>
 <div class="card"><h2>Alertas</h2>${O.alertas.map(a=>`<div class="al ${a.nivel==='bloqueia'?'bl':a.aceito_por?'ok':''}"><b>${a.nivel==='bloqueia'?'Bloqueia':'Aviso'}:</b> ${E(a.regra)} <span class="mu">${E(a.valor||'')}${a.item_id?' · item '+E(O.itens.find(i=>i.id===a.item_id)?.numero):''}</span>
 ${a.nivel==='avisa'?`<input class="np" data-j="${a.id}" placeholder="Justificativa (aceita o aviso)" value="${E(a.justificativa||'')}" ${trav?'disabled':''}>${a.aceito_por?`<div class="mu">Aceito por ${E(a.aceito_por)}</div>`:''}`:''}</div>`).join('')||'<p class="mu">Nenhum alerta. Aplique um desconto para gerar a conferência.</p>'}
 ${O.itens.some(i=>i.avisos?.length)?`<p class="mu">${O.itens.filter(i=>i.avisos?.length).length} item(ns) com aviso de importação (passe o mouse no ⚠ da tabela).</p>`:''}</div>
@@ -155,7 +158,7 @@ ${O.itens.map(i=>{if(i.tipo==='etapa'){const st=sv.filter(s=>s.numero.startsWith
  const desc=async g=>{const d=nb($('#dd').value);if(d==null||!(d>=0&&d<100))return msg('Informe o desconto em %.');try{const r=await api('desconto',{id:o.id,desconto:d,item:$('#di').value.trim()||null,gravar:g});
   if(g){msg('Desconto aplicado.');return abre(o.id)}$('#simr').innerHTML=`<div class="k" style="margin-top:14px"><div><span>Total da proposta</span><b>R$ ${R(r.total_final)}</b></div><div><span>Alvo</span><b>R$ ${R(r.alvo)}</b></div><div><span>Diferença</span><b>R$ ${R(r.sobra_restante)}</b></div><div><span>% do órgão</span><b>${P(r.percentual_do_orgao)}</b></div><div><span>Desconto por item</span><b>${P(r.menor_desconto_item)} a ${P(r.maior_desconto_item)}</b></div><div><span>Sobra em</span><b>${E((r.itens_sobra||[]).join(', ')||'–')}</b></div></div>
   ${r.inexequivel?'<div class="al bl">Abaixo de 75% do valor do órgão: inexequível (Lei 14.133, art. 59, §4º).</div>':r.garantia!=null?'<div class="al">Abaixo de 85%: garantia adicional de R$ '+R(r.garantia)+' (art. 59, §5º).</div>':''}${r.itens_sem_preco?'<div class="al bl">'+r.itens_sem_preco+' item(ns) sem preço na planilha.</div>':''}${r.itens_acima_referencial?`<div class="al bl">${r.itens_acima_referencial} item(ns) acima do referencial.</div>`:''}`}catch(e){msg('Não calculei: '+(e.erro||e))}};
- $('#conf').onclick=async()=>{try{await api('base_escolhe',{id:o.id,sinapi:+$('#bSINAPI').value||null,seinfra:+$('#bSEINFRA').value||null});abre(o.id)}catch(e){msg(e.erro||'Não consegui conferir.')}};
+ $('#conf').onclick=async()=>{try{await api('base_escolhe',{id:o.id,bases:[...document.querySelectorAll('[data-base]:checked')].map(x=>+x.value)});abre(o.id)}catch(e){msg(e.erro||'Não consegui conferir.')}};
  $('#sim').onclick=()=>desc(false);$('#apl').onclick=()=>desc(true);
  document.querySelectorAll('[data-j]').forEach(x=>x.onchange=async()=>{try{await api('justifica',{id:o.id,alerta:+x.dataset.j,j:x.value,aceito:!!x.value.trim()});abre(o.id)}catch(e){msg(e.erro||'Não salvei a justificativa.')}});
  const sit=s=>async()=>{try{await api('situacao',{id:o.id,s});abre(o.id)}catch(e){msg(e.erro||'Não mudei a situação.')}};
