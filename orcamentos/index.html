@@ -52,12 +52,43 @@ function fora(){$('#app').innerHTML=`<div class="card"><h2>Entrar</h2><p>O ABK O
 const TIPOS={edificios:'Construção de edifícios',rodovias_ferrovias:'Rodovias e ferrovias',redes_agua_esgoto:'Redes de água, esgoto e correlatas',portuarias:'Portuárias, marítimas e fluviais',fornecimento:'Fornecimento de materiais e equipamentos'};
 const SIT={rascunho:'Rascunho',conferido:'Conferido',enviado:'Enviado (travado)'};
 /* ---------- lista ---------- */
-async function lista(){const l=await api('lista');$('#app').innerHTML=`<div class="card np"><h2>Novo orçamento</h2>
+async function lista(){const l=await api('lista');$('#app').innerHTML=`<p class="np"><a href="#bases">Bases de preço →</a></p><div class="card np"><h2>Novo orçamento</h2>
 <p class="mu">Importe a planilha do órgão em Excel (.xlsx, .xls ou .csv). Código, descrição, unidade e quantidade ficam travados; o sistema só mexe no preço.</p>
 <div class="row"><label style="width:280px">Nome do orçamento<input id="nn" placeholder="Ex.: Escola de Marizópolis"></label><label>Planilha<input type="file" id="fa" accept=".xlsx,.xls,.csv"></label><button class="p" id="imp">Importar</button></div></div>
 <div class="card lista"><h2>Orçamentos</h2>${l.map(o=>`<a href="#${o.id}"><b>${E(o.nome)}</b> <small>· ${SIT[o.situacao]||o.situacao}${+o.bloqueios?` · <span style="color:var(--bl)">${o.bloqueios} bloqueio(s)</span>`:''}</small><br>
 <small>${E([o.orgao,o.municipio,o.uf].filter(Boolean).join(' · '))} · órgão R$ ${R(o.valor_orgao??o.total_planilha)} · proposta ${o.total_proposta?'R$ '+R(o.total_proposta):'sem desconto aplicado'}</small></a>`).join('')||'<p class="mu">Nenhum orçamento ainda.</p>'}</div>`;
 $('#imp').onclick=importa}
+/* ---------- bases de preço ---------- */
+const nomeBase=b=>`${b.fonte} ${b.uf} ${b.mes.slice(5)}/${b.mes.slice(0,4)}${b.versao?' · tabela '+b.versao:''} · ${b.desonerado?'desonerada':'sem desoneração'}`;
+/*leitor*/
+// Planilhas da SEINFRA-CE (.xls): insumos em 4 colunas; composições em blocos "C0000 - NOME - UND" ... "Valor Geral:".
+function lerSeinfra(arquivos){const itens=[],versoes=new Set();let mes=null,abertas=0,fechadas=0;
+ for(const buf of arquivos){const wb=XLSX.read(buf);let comp=null;
+  for(const nome of wb.SheetNames)for(const r of XLSX.utils.sheet_to_json(wb.Sheets[nome],{header:1,raw:true,defval:''})){
+   const c=r.map(x=>typeof x==='string'?x.trim():x),linha=c.join(' ');let m;
+   if(m=linha.match(/Tabela (\d{3}(?:\.\d+)?) - ENC/))versoes.add(m[1]);
+   if(m=linha.match(/Emiss[ãa]o:\s*(\d\d)\/(\d\d)\/(\d{4})/))mes=m[3]+'-'+m[2];
+   if(m=String(c[0]).match(/^(C\d{3,6}) - ([\s\S]+?)\s+-\s+(\S+)$/)){comp=[m[1],'composicao',m[2].slice(0,500),m[3]];abertas++}
+   else if(/^C\d+\s+-/.test(c[0]))throw{erro:'Título de composição que não sei ler: '+c[0].slice(0,80)};
+   else if(comp&&c.includes('Valor Geral:')){itens.push([...comp,+c[c.length-1]||0]);comp=null;fechadas++}
+   // a lista de insumos tem 4 colunas; as linhas dentro das composições têm 6
+   else if(c.length===4&&/^I\d{3,6}$/.test(c[0])&&typeof c[3]==='number')itens.push([c[0],'insumo',String(c[1]).slice(0,500),String(c[2]),c[3]])}}
+ if(versoes.size!==1)throw{erro:'Envie insumos e composições da mesma tabela (mesma versão e mesma desoneração).'};
+ if(!mes)throw{erro:'Não achei a data de emissão. Inclua o arquivo de insumos.'};
+ if(abertas!==fechadas)throw{erro:`Leitura incompleta: ${abertas-fechadas} composição(ões) sem valor.`};
+ const versao=[...versoes][0];
+ // na SEINFRA a tabela com final ".1" é a desonerada
+ return{fonte:'SEINFRA',uf:'CE',mes,versao,desonerado:versao.endsWith('.1'),itens}}
+/*fim-leitor*/
+async function telaBases(){const l=await api('bases');$('#app').innerHTML=`<p><a href="#">← Orçamentos</a></p>
+<div class="card"><h2>Enviar base de preço</h2><p class="mu">SEINFRA-CE: escolha juntos os arquivos de insumos e de composições (.xls) da mesma tabela. Enviar de novo a mesma data substitui a base. O SINAPI ainda não é lido.</p>
+<div class="row"><label>Arquivos<input type="file" id="bf" accept=".xls,.xlsx" multiple></label><button id="ler">Ler</button></div><div id="bres"></div></div>
+<div class="card"><h2>Bases guardadas</h2>${l.map(b=>`<p>${E(nomeBase(b))} <span class="mu">· ${b.itens} itens</span></p>`).join('')||'<p class="mu">Nenhuma base ainda.</p>'}</div>`;
+ $('#ler').onclick=async()=>{const f=[...$('#bf').files];if(!f.length)return msg('Escolha os arquivos.');const res=$('#bres');res.innerHTML='<p class="mu">Lendo, aguarde...</p>';await new Promise(r=>setTimeout(r,50));
+  try{const b=lerSeinfra(await Promise.all(f.map(x=>x.arrayBuffer()))),n=t=>b.itens.filter(i=>i[1]===t).length;
+   res.innerHTML=`<div class="al"><b>${E(nomeBase(b))}</b><br>${n('insumo')} insumos e ${n('composicao')} composições. Confira antes de enviar.</div><button class="p" id="env">Enviar</button>`;
+   $('#env').onclick=async()=>{$('#env').disabled=true;try{await api('base_importa',{...b,arquivo:f.map(x=>x.name).join('; ')});msg('Base guardada.');telaBases()}catch(e){$('#env').disabled=false;msg('Não enviei: '+(e.erro||e))}}}
+  catch(e){res.innerHTML='';msg(e.erro||'Não consegui ler o arquivo.')}}}
 /* ---------- importação da planilha ---------- */
 const CAB=[['item'],['codigo','código','cod'],['descricao','descrição','discriminacao','discriminação','servico','serviço'],['fonte','banco','base'],['und','unid','unidade','un'],['quant','qtd','quantidade','qtde'],['unit','unitario','unitário','preco unit','preço unit'],['total','preco total','preço total','valor total']];
 const nz=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
@@ -76,7 +107,11 @@ async function importa(){const f=$('#fa').files[0],nome=$('#nn').value.trim();if
 /* ---------- orçamento ---------- */
 let O=null;
 const bdiCalc=b=>{const n=k=>(+b[k]||0)/100;const i=n('pis')+n('cofins')+n('iss')+n('cprb');return((1+n('ac')+n('s')+n('r')+n('g'))*(1+n('df'))*(1+n('l'))/(1-i)-1)*100};
-async function abre(id){O=await api('abre',{id});const o=O.o,l=o.lic||{},b=o.bdi||{},trav=o.situacao!=='rascunho';
+async function abre(id){const[dados,bases]=await Promise.all([api('abre',{id}),api('bases')]);O=dados;const o=O.o,l=o.lic||{},b=o.bdi||{},trav=o.situacao!=='rascunho';
+ const conf=new Map((O.conf||[]).map(c=>[c.item_id,c])),resumo={};for(const c of conf.values())resumo[c.situacao]=(resumo[c.situacao]||0)+1;
+ const selB=(fonte,cur)=>`<label style="width:340px">Base ${fonte}<select id="b${fonte}" ${trav?'disabled':''}><option value="">— não conferir —</option>${bases.filter(x=>x.fonte===fonte).map(x=>`<option value="${x.id}" ${x.id==cur?'selected':''}>${E(nomeBase(x))}</option>`).join('')}</select></label>`;
+ const difD=[o.base_sinapi_id,o.base_seinfra_id].some(v=>{const x=bases.find(y=>y.id==v);return x&&l.desonerado!=null&&x.desonerado!==l.desonerado});
+ const celB=i=>{const c=conf.get(i.id);return`<td class="n np">${c?Q(c.preco):''}</td><td class="np">${c&&c.situacao!=='sem base'?`<span class="${c.situacao==='ok'?'':'av'}">${E(c.situacao)}${c.situacao==='unidade diferente'?' ('+E(c.unidade)+')':''}</span>`:''}</td>`};
  const sv=O.itens.filter(i=>i.tipo==='servico'),temP=sv.some(i=>i.total_final!=null),totP=sv.reduce((s,i)=>s+(+i.total_final||0),0);
  const bdi=b.bdi_calc!=null?+(+b.bdi_calc).toFixed(2):null,casas=l.casas??2,uref=i=>i.unit_planilha==null?null:bdi==null?+i.unit_planilha:arred(i.unit_planilha*(1+bdi/100),l.regra_arred,casas);
  const ref=+(l.valor_orgao??(bdi==null?o.total_planilha:sv.reduce((s,i)=>s+(i.unit_planilha==null?0:arred(i.quantidade*uref(i),l.regra_arred,2)),0).toFixed(2)));
@@ -99,14 +134,17 @@ ${inp('casas','Casas decimais',l.casas??2,'number')}${inp('bdi_max_edital','BDI 
 <div class="fx" id="bdifx"></div><div class="row" style="margin-top:10px"><button class="p" id="salva" ${trav?'disabled':''}>Salvar regras e BDI</button></div></div>
 <div class="card np"><h2>Desconto</h2><p class="mu">Aplicado sobre o preço com o BDI do órgão, arredondado uma vez pela regra do edital. A sobra de centavos vai para o item escolhido ou, se vazio, para o de maior total e depois um de quantidade 1. Quantidade, código e descrição nunca mudam.</p>
 <div class="row"><label style="width:140px">Desconto (%)<input id="dd" inputmode="decimal" value="${o.desconto_pedido!=null?Q(o.desconto_pedido):''}" ${trav?'disabled':''}></label><label style="width:160px">Item da sobra (opcional)<input id="di" placeholder="Ex.: 1.1" value="${E(o.item_sobra||'')}" ${trav?'disabled':''}></label><button id="sim" ${trav?'disabled':''}>Simular</button><button class="p" id="apl" ${trav?'disabled':''}>Aplicar</button></div><div id="simr"></div></div>
+<div class="card np"><h2>Conferir com as bases de preço</h2><p class="mu">Compara o unitário do órgão com o da base, os dois sem BDI. Não muda nenhum preço. <a href="#bases">Enviar base</a></p>
+<div class="row">${selB('SINAPI',o.base_sinapi_id)}${selB('SEINFRA',o.base_seinfra_id)}<button id="conf" ${trav?'disabled':''}>Conferir</button></div>
+${difD?'<div class="al">A desoneração da base é diferente da do edital.</div>':''}${Object.keys(resumo).length?`<div class="fx">${Object.entries(resumo).map(([k,v])=>`${E(k)}: <b>${v}</b>`).join(' · ')}</div>`:''}</div>
 <div class="card"><h2>Alertas</h2>${O.alertas.map(a=>`<div class="al ${a.nivel==='bloqueia'?'bl':a.aceito_por?'ok':''}"><b>${a.nivel==='bloqueia'?'Bloqueia':'Aviso'}:</b> ${E(a.regra)} <span class="mu">${E(a.valor||'')}${a.item_id?' · item '+E(O.itens.find(i=>i.id===a.item_id)?.numero):''}</span>
 ${a.nivel==='avisa'?`<input class="np" data-j="${a.id}" placeholder="Justificativa (aceita o aviso)" value="${E(a.justificativa||'')}" ${trav?'disabled':''}>${a.aceito_por?`<div class="mu">Aceito por ${E(a.aceito_por)}</div>`:''}`:''}</div>`).join('')||'<p class="mu">Nenhum alerta. Aplique um desconto para gerar a conferência.</p>'}
 ${O.itens.some(i=>i.avisos?.length)?`<p class="mu">${O.itens.filter(i=>i.avisos?.length).length} item(ns) com aviso de importação (passe o mouse no ⚠ da tabela).</p>`:''}</div>
 <div class="card"><h2>Planilha</h2><div class="pr"><img src="logo.png" style="height:50px"><p><b>${E(l.orgao||'')}</b> · ${E(l.objeto||o.nome)} · Edital ${E(l.edital||'–')} · BDI ${b.bdi_calc!=null?P((+b.bdi_calc).toFixed(2)):'–'} · ${new Date().toLocaleDateString('pt-BR')}</p></div>
-<div class="tw"><table><thead><tr><th>Item</th><th>Código</th><th>Fonte</th><th>Descrição</th><th>Und</th><th class="n">Quant.</th><th class="n">${bdi==null?'Unit. órgão (sem BDI)':'Unit. ref. (com BDI)'}</th><th class="n">Unit. proposta</th><th class="n">Total proposta</th><th class="n">Desc.</th></tr></thead><tbody>
-${O.itens.map(i=>{if(i.tipo==='etapa'){const st=sv.filter(s=>s.numero.startsWith(i.numero+'.')).reduce((s,x)=>s+(+(x.total_final??x.total_planilha)||0),0);return`<tr class="et"><td>${E(i.numero)}</td><td colspan="7">${E(i.descricao)}</td><td class="n">${R(st)}</td><td></td></tr>`}
- return`<tr class="${i.recebe_residuo?'res':''}"><td>${E(i.numero)}${i.avisos?.length?` <span class="av np" title="${E(i.avisos.join('; '))}">⚠</span>`:''}</td><td>${E(i.codigo)}</td><td>${E(i.fonte)}</td><td>${E(i.descricao)}</td><td>${E(i.unidade)}</td><td class="n">${Q(i.quantidade)}</td><td class="n">${Q(uref(i))}</td><td class="n">${Q(i.unit_final)}</td><td class="n">${R(i.total_final??i.total_planilha)}</td><td class="n">${i.desconto_pct!=null?P((+i.desconto_pct).toFixed(2)):''}</td></tr>`}).join('')}
-<tr class="et"><td colspan="8">TOTAL ${temP?'DA PROPOSTA':'DA PLANILHA'}</td><td class="n">${R(temP?totP:o.total_planilha)}</td><td></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>Item</th><th>Código</th><th>Fonte</th><th>Descrição</th><th>Und</th><th class="n">Quant.</th><th class="n">${bdi==null?'Unit. órgão (sem BDI)':'Unit. ref. (com BDI)'}</th><th class="n">Unit. proposta</th><th class="n">Total proposta</th><th class="n">Desc.</th><th class="n np">Base (sem BDI)</th><th class="np">Conferência</th></tr></thead><tbody>
+${O.itens.map(i=>{if(i.tipo==='etapa'){const st=sv.filter(s=>s.numero.startsWith(i.numero+'.')).reduce((s,x)=>s+(+(x.total_final??x.total_planilha)||0),0);return`<tr class="et"><td>${E(i.numero)}</td><td colspan="7">${E(i.descricao)}</td><td class="n">${R(st)}</td><td></td><td class="np" colspan="2"></td></tr>`}
+ return`<tr class="${i.recebe_residuo?'res':''}"><td>${E(i.numero)}${i.avisos?.length?` <span class="av np" title="${E(i.avisos.join('; '))}">⚠</span>`:''}</td><td>${E(i.codigo)}</td><td>${E(i.fonte)}</td><td>${E(i.descricao)}</td><td>${E(i.unidade)}</td><td class="n">${Q(i.quantidade)}</td><td class="n">${Q(uref(i))}</td><td class="n">${Q(i.unit_final)}</td><td class="n">${R(i.total_final??i.total_planilha)}</td><td class="n">${i.desconto_pct!=null?P((+i.desconto_pct).toFixed(2)):''}</td>${celB(i)}</tr>`}).join('')}
+<tr class="et"><td colspan="8">TOTAL ${temP?'DA PROPOSTA':'DA PLANILHA'}</td><td class="n">${R(temP?totP:o.total_planilha)}</td><td></td><td class="np" colspan="2"></td></tr></tbody></table></div>
 <div class="pr"><p>Valor do órgão R$ ${R(ref)} · Proposta R$ ${R(temP?totP:o.total_planilha)} · ${pct==null?'':P((pct).toFixed(4))+' do valor do órgão'}</p></div></div>`;
  const fx=()=>{const v={};document.querySelectorAll('[data-b]').forEach(x=>v[x.dataset.b]=nb(x.value)||0);const c=bdiCalc(v),tp=document.querySelector('[data-l=tipo_obra]').value,f=O.o.faixa&&O.o.faixa.tipo_obra===tp?O.o.faixa:null,mx=nb(document.querySelector('[data-l=bdi_max_edital]').value);
   $('#bdifx').innerHTML=`BDI calculado: <b>${P(c.toFixed(2))}</b>`+(f?` · faixa do TCU para ${TIPOS[tp]}: ${P(f.q1)} a ${P(f.q3)} (médio ${P(f.medio)}) ${c<f.q1||c>f.q3?'<b style="color:var(--av)">fora da faixa: justifique</b>':'<b style="color:var(--ok)">dentro da faixa</b>'}${f.conferido?'':' <span class="mu">(faixa a conferir no texto do acórdão)</span>'}`:tp?' · salve para ver a faixa do TCU':'')+(mx!=null&&c>mx?' · <b style="color:var(--bl)">acima do máximo do edital</b>':'')};
@@ -117,6 +155,7 @@ ${O.itens.map(i=>{if(i.tipo==='etapa'){const st=sv.filter(s=>s.numero.startsWith
  const desc=async g=>{const d=nb($('#dd').value);if(d==null||!(d>=0&&d<100))return msg('Informe o desconto em %.');try{const r=await api('desconto',{id:o.id,desconto:d,item:$('#di').value.trim()||null,gravar:g});
   if(g){msg('Desconto aplicado.');return abre(o.id)}$('#simr').innerHTML=`<div class="k" style="margin-top:14px"><div><span>Total da proposta</span><b>R$ ${R(r.total_final)}</b></div><div><span>Alvo</span><b>R$ ${R(r.alvo)}</b></div><div><span>Diferença</span><b>R$ ${R(r.sobra_restante)}</b></div><div><span>% do órgão</span><b>${P(r.percentual_do_orgao)}</b></div><div><span>Desconto por item</span><b>${P(r.menor_desconto_item)} a ${P(r.maior_desconto_item)}</b></div><div><span>Sobra em</span><b>${E((r.itens_sobra||[]).join(', ')||'–')}</b></div></div>
   ${r.inexequivel?'<div class="al bl">Abaixo de 75% do valor do órgão: inexequível (Lei 14.133, art. 59, §4º).</div>':r.garantia!=null?'<div class="al">Abaixo de 85%: garantia adicional de R$ '+R(r.garantia)+' (art. 59, §5º).</div>':''}${r.itens_sem_preco?'<div class="al bl">'+r.itens_sem_preco+' item(ns) sem preço na planilha.</div>':''}${r.itens_acima_referencial?`<div class="al bl">${r.itens_acima_referencial} item(ns) acima do referencial.</div>`:''}`}catch(e){msg('Não calculei: '+(e.erro||e))}};
+ $('#conf').onclick=async()=>{try{await api('base_escolhe',{id:o.id,sinapi:+$('#bSINAPI').value||null,seinfra:+$('#bSEINFRA').value||null});abre(o.id)}catch(e){msg(e.erro||'Não consegui conferir.')}};
  $('#sim').onclick=()=>desc(false);$('#apl').onclick=()=>desc(true);
  document.querySelectorAll('[data-j]').forEach(x=>x.onchange=async()=>{try{await api('justifica',{id:o.id,alerta:+x.dataset.j,j:x.value,aceito:!!x.value.trim()});abre(o.id)}catch(e){msg(e.erro||'Não salvei a justificativa.')}});
  const sit=s=>async()=>{try{await api('situacao',{id:o.id,s});abre(o.id)}catch(e){msg(e.erro||'Não mudei a situação.')}};
@@ -128,6 +167,6 @@ function excel(temP,totP,ref){const o=O.o,l=o.lic||{},b=o.bdi||{},sv=O.itens.fil
   a.push([i.numero,i.codigo,i.fonte,i.descricao,i.unidade,+i.quantidade,+(i.unit_final??i.unit_planilha),+(i.total_final??i.total_planilha)])}
  a.push([],['','','','VALOR TOTAL','','','',+(temP?totP:+o.total_planilha).toFixed(2)]);
  const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:8},{wch:12},{wch:9},{wch:70},{wch:7},{wch:11},{wch:14},{wch:15}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Proposta');XLSX.writeFile(wb,'Proposta ABK - '+o.nome.replace(/[\\/:*?"<>|]/g,'')+'.xlsx')}
-async function rota(){if(!TOK)return fora();try{const q=await api('quem');$('#eu').textContent=q.nome;const id=+location.hash.slice(1);id?await abre(id):await lista()}catch(e){if(e!=='sessao'){console.warn(e);$('#app').innerHTML='<div class="card">Não consegui carregar agora. Confira a internet e tente de novo.</div>'}}}
+async function rota(){if(!TOK)return fora();try{const q=await api('quem');$('#eu').textContent=q.nome;const id=+location.hash.slice(1);location.hash==='#bases'?await telaBases():id?await abre(id):await lista()}catch(e){if(e!=='sessao'){console.warn(e);$('#app').innerHTML='<div class="card">Não consegui carregar agora. Confira a internet e tente de novo.</div>'}}}
 addEventListener('hashchange',rota);rota();
 </script></body></html>
