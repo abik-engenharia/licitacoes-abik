@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABK Orçamentos</title><link rel="icon" href="logo.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--t:#14161a;--m:#667085;--b:#e4e7ec;--f:#f6f7f9;--ok:#127a46;--av:#9a5b00;--bl:#b42318;--ac:#2458d3;--sh:0 1px 2px rgba(16,24,40,.05),0 8px 24px -12px rgba(16,24,40,.12)}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--t);background:var(--f);-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:10px 24px;background:rgba(255,255,255,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--b)}header img{height:36px}
+header h1{font-size:15px;font-weight:600;margin:0;padding-left:14px;border-left:1px solid var(--b)}header .eu{margin-left:auto;color:var(--m);font-size:13px}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
+a{color:var(--ac)}main>p>a{text-decoration:none;font-weight:500}
+button,.bt{font:inherit;font-weight:500;border:1px solid #d0d5dd;background:#fff;color:var(--t);padding:8px 16px;border-radius:10px;cursor:pointer;text-decoration:none;display:inline-block;transition:background .15s,border-color .15s}
+button:hover:not(:disabled),.bt:hover{border-color:var(--t)}
+button.p,.bt.p{background:var(--t);border-color:var(--t);color:#fff}button.p:hover:not(:disabled),.bt.p:hover{background:#343a46}button:disabled{opacity:.4;cursor:default}
+input,select{font:inherit;width:100%;padding:8px 11px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:var(--t)}
+input:disabled,select:disabled{background:var(--f);color:var(--m)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+label{font-size:12px;font-weight:500;color:var(--m);display:block}label>input,label>select{margin-top:4px;font-size:14px;font-weight:400}
+.card{background:#fff;border:1px solid var(--b);border-radius:16px;padding:20px;margin:0 0 16px;box-shadow:var(--sh)}
+.card h2{font-size:16px;font-weight:650;margin:0 0 14px}
+.g{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.lista a{display:block;padding:14px 16px;border:1px solid var(--b);border-radius:12px;margin-bottom:8px;color:inherit;text-decoration:none;transition:border-color .15s,box-shadow .15s}
+.lista a:hover{border-color:var(--t);box-shadow:var(--sh)}.lista small,.mu{color:var(--m)}
+.tag{display:inline-block;vertical-align:middle;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;background:#eef0f4;color:#475467}.tag.conferido{background:#e7f0ff;color:var(--ac)}.tag.enviado{background:#e6f5ec;color:var(--ok)}
+.k{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.k>div{background:var(--f);border-radius:12px;padding:12px 14px}
+.k b{display:block;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}.k span{font-size:12px;color:var(--m)}
+.al{border:1px solid #fedf89;background:#fffaeb;padding:10px 14px;margin:8px 0;border-radius:12px}.al.bl{border-color:#fecdca;background:#fef3f2}.al.ok{border-color:#abefc6;background:#ecfdf3}
+.al input{margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--b);padding:8px;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--f);font-size:12px;font-weight:600;color:var(--m)}td.n,th.n{text-align:right;white-space:nowrap}
+tbody tr:hover td{background:#fafbfc}tr.et td{background:var(--f);font-weight:600}tr.res td{background:#eef4ff}.av{color:var(--av);cursor:help}
+.tw{max-height:70vh;overflow:auto;border:1px solid var(--b);border-radius:12px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>*{flex:0 0 auto;max-width:100%}
+.fx{font-size:13px;padding:10px 14px;border-radius:12px;background:var(--f);margin-top:12px}
+#msg{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;background:var(--t);color:#fff;padding:10px 18px;border-radius:12px;box-shadow:var(--sh);display:none;z-index:9}
+.pr{display:none}
+@media(max-width:600px){header{padding:8px 14px}header h1{display:none}.card{padding:14px}}
+@media print{header,.np,#msg{display:none!important}.pr{display:block}body{background:#fff;font-size:11px}main{max-width:none;padding:0}.card{border:0;padding:0;box-shadow:none}.tw{max-height:none;overflow:visible;border:0}th{position:static}}
+</style></head><body>
+<header><img src="logo.png" alt="ABK Engenharia"><h1>ABK Orçamentos</h1><span class="eu" id="eu"></span></header>
+<main id="app"></main><div id="msg" role="status"></div>
+<script>
+const API='https://gipeuczzmnrtmhvztoqq.supabase.co/functions/v1/orcamentos_abk',ENTRAR='https://abik-engenharia.github.io/licitacoes-abik/';
+const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const R=v=>v==null?'–':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),P=v=>v==null?'–':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:4})+'%';
+const Q=v=>v==null?'–':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4});
+const arred=(x,regra,c)=>{const f=10**c,y=+(x*f).toFixed(6);return(regra==='truncar'?Math.trunc(y):Math.round(y))/f};
+const nb=v=>{if(v===''||v==null)return null;const s=String(v).trim().replace(/\s|R\$/g,'');return Number(/,/.test(s)?s.replace(/\./g,'').replace(',','.'):s)};
+const msg=t=>{const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',6000)};
+let TOK='';try{TOK=JSON.parse(localStorage.getItem('licit.sessao')||'""')}catch{TOK=localStorage.getItem('licit.sessao')||''}
+async function api(a,o={}){const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({a,t:TOK,...o})});const j=await r.json().catch(()=>({}));if(r.status===401){fora();throw 'sessao'}if(!r.ok)throw j;return j}
+function fora(){$('#app').innerHTML=`<div class="card"><h2>Entrar</h2><p>O ABK Orçamentos usa a mesma entrada da equipe do site de licitações. Entre lá com seu nome e senha e volte para esta página.</p><a class="bt p" href="${ENTRAR}">Entrar pelo site de licitações</a></div>`}
+const TIPOS={edificios:'Construção de edifícios',rodovias_ferrovias:'Rodovias e ferrovias',redes_agua_esgoto:'Redes de água, esgoto e correlatas',portuarias:'Portuárias, marítimas e fluviais',fornecimento:'Fornecimento de materiais e equipamentos'};
+const SIT={rascunho:'Rascunho',conferido:'Conferido',enviado:'Enviado (travado)'};
+/* ---------- lista ---------- */
+async function lista(){const l=await api('lista');$('#app').innerHTML=`<div class="card np"><h2>Novo orçamento</h2>
+<p class="mu">Importe a planilha do órgão em Excel (.xlsx, .xls ou .csv). Código, descrição, unidade e quantidade ficam travados; o sistema só mexe no preço.</p>
+<div class="row"><label style="width:280px">Nome do orçamento<input id="nn" placeholder="Ex.: Escola de Marizópolis"></label><label>Planilha<input type="file" id="fa" accept=".xlsx,.xls,.csv"></label><button class="p" id="imp">Importar</button></div></div>
+<div class="card lista"><h2>Orçamentos</h2>${l.map(o=>`<a href="#${o.id}"><b>${E(o.nome)}</b> <small>· ${SIT[o.situacao]||o.situacao}${+o.bloqueios?` · <span style="color:var(--bl)">${o.bloqueios} bloqueio(s)</span>`:''}</small><br>
+<small>${E([o.orgao,o.municipio,o.uf].filter(Boolean).join(' · '))} · órgão R$ ${R(o.valor_orgao??o.total_planilha)} · proposta ${o.total_proposta?'R$ '+R(o.total_proposta):'sem desconto aplicado'}</small></a>`).join('')||'<p class="mu">Nenhum orçamento ainda.</p>'}</div>`;
+$('#imp').onclick=importa}
+/* ---------- importação da planilha ---------- */
+const CAB=[['item'],['codigo','código','cod'],['descricao','descrição','discriminacao','discriminação','servico','serviço'],['fonte','banco','base'],['und','unid','unidade','un'],['quant','qtd','quantidade','qtde'],['unit','unitario','unitário','preco unit','preço unit'],['total','preco total','preço total','valor total']];
+const nz=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+async function importa(){const f=$('#fa').files[0],nome=$('#nn').value.trim();if(!nome||!f)return msg('Dê um nome e escolha a planilha.');
+ const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+ const hi=rows.findIndex(r=>r.some(c=>nz(c)==='item')&&r.some(c=>/quant|qtd/.test(nz(c))));if(hi<0)return msg('Não achei a linha de cabeçalho (ITEM, QUANTIDADE...).');
+ const h=rows[hi].map(nz),col=CAB.map((ks,i)=>{if(i===6)return h.findLastIndex(c=>/unit/.test(c));if(i===7)return h.findLastIndex(c=>/total/.test(c));return h.findIndex(c=>ks.some(k=>c.startsWith(nz(k))))});
+ if(col[0]<0||col[5]<0||col[7]<0)return msg('Faltam colunas de item, quantidade ou total.');
+ const num=v=>typeof v==='number'?v:nb(v),out=[];let tot=null;
+ for(const r of rows.slice(hi+1)){const it=String(r[col[0]]).trim();if(r.some(c=>/valor total|total geral/.test(nz(c)))){tot=r.map(num).filter(Number.isFinite).pop()??tot;continue}
+  if(!/^\d+(\.\d+)*$/.test(it))continue;const q=num(r[col[5]]),t=num(r[col[7]]);
+  out.push(q==null||!Number.isFinite(q)?[it,String(r[col[2]]||r[col[1]]||'').trim(),'','','','','',t??'']:[it,r[col[1]],r[col[2]],r[col[3]],r[col[4]],q,num(r[col[6]])??'',t??''].map(x=>String(x??'').replace(/[\t\r\n]+/g,' ')).join('\t'))}
+ const linhas=out.map(x=>Array.isArray(x)?x.join('\t'):x);if(tot!=null)linhas.push('\t\t\t\tVALOR TOTAL:\t\t'+tot);
+ if(!linhas.length)return msg('Nenhum item encontrado.');
+ try{const r=await api('importa',{nome,texto:linhas.join('\n'),ref:f.name});location.hash=r.id}catch(e){msg('Não consegui importar ('+(e.erro||e)+').')}}
+/* ---------- orçamento ---------- */
+let O=null;
+const bdiCalc=b=>{const n=k=>(+b[k]||0)/100;const i=n('pis')+n('cofins')+n('iss')+n('cprb');return((1+n('ac')+n('s')+n('r')+n('g'))*(1+n('df'))*(1+n('l'))/(1-i)-1)*100};
+async function abre(id){O=await api('abre',{id});const o=O.o,l=o.lic||{},b=o.bdi||{},trav=o.situacao!=='rascunho';
+ const sv=O.itens.filter(i=>i.tipo==='servico'),temP=sv.some(i=>i.total_final!=null),totP=sv.reduce((s,i)=>s+(+i.total_final||0),0);
+ const bdi=b.bdi_calc!=null?+(+b.bdi_calc).toFixed(2):null,casas=l.casas??2,uref=i=>i.unit_planilha==null?null:bdi==null?+i.unit_planilha:arred(i.unit_planilha*(1+bdi/100),l.regra_arred,casas);
+ const ref=+(l.valor_orgao??(bdi==null?o.total_planilha:sv.reduce((s,i)=>s+(i.unit_planilha==null?0:arred(i.quantidade*uref(i),l.regra_arred,2)),0).toFixed(2)));
+ const pct=temP?totP/ref*100:null,bl=O.alertas.filter(a=>a.nivel==='bloqueia').length;
+ const inp=(k,t,v,ty='text')=>`<label>${t}<input data-l="${k}" type="${ty}" value="${E(v??'')}" ${trav?'disabled':''}></label>`;
+ const bi=k=>`<label>${k.toUpperCase()} %<input data-b="${k}" value="${b[k]??''}" inputmode="decimal" ${trav?'disabled':''}></label>`;
+ $('#app').innerHTML=`<p class="np"><a href="#">← Orçamentos</a></p>
+<div class="card"><h2>${E(o.nome)} <span class="tag ${o.situacao}">${SIT[o.situacao]}</span></h2>
+<div class="k"><div><span>Valor do órgão${l.valor_orgao==null?(bdi==null?' (sem BDI)':' (soma com BDI)'):''}</span><b>R$ ${R(ref)}</b></div><div><span>Proposta</span><b>${temP?'R$ '+R(totP):'–'}</b></div><div><span>% do órgão</span><b>${pct==null?'–':P(pct.toFixed(4))}</b></div><div><span>Desconto real</span><b>${pct==null?'–':P((100-pct).toFixed(4))}</b></div><div><span>BDI</span><b>${b.bdi_calc!=null?P((+b.bdi_calc).toFixed(2)):'–'}</b></div><div><span>Bloqueios</span><b style="color:${bl?'var(--bl)':'var(--ok)'}">${bl}</b></div></div>
+<div class="row np" style="margin-top:10px"><button id="xl">Baixar Excel</button><button id="pdf">Imprimir / PDF</button>
+${o.situacao==='rascunho'?'<button id="s1">Marcar como conferido</button>':''}${o.situacao==='conferido'?'<button id="s2" class="p">Marcar como enviado</button><button id="s0">Voltar a rascunho</button>':''}${o.situacao==='enviado'?'<button id="s0">Destravar (voltar a rascunho)</button>':''}</div></div>
+<div class="card np"><h2>Regras do edital</h2><div class="g">${inp('orgao','Órgão',l.orgao)}${inp('municipio','Município',l.municipio)}${inp('uf','UF',l.uf)}${inp('edital','Edital nº',l.edital)}${inp('objeto','Objeto',l.objeto)}
+${inp('valor_orgao','Valor orçado pelo órgão (R$)',l.valor_orgao!=null?R(l.valor_orgao):'')}
+<label>Tipo de obra (faixa do TCU)<select data-l="tipo_obra" ${trav?'disabled':''}><option value="">—</option>${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${l.tipo_obra===k?'selected':''}>${v}</option>`).join('')}</select></label>
+<label>Arredondamento do edital<select data-l="regra_arred" ${trav?'disabled':''}><option value="arredondar">Arredondar</option><option value="truncar" ${l.regra_arred==='truncar'?'selected':''}>Truncar</option></select></label>
+${inp('casas','Casas decimais',l.casas??2,'number')}${inp('bdi_max_edital','BDI máximo do edital (%)',l.bdi_max_edital??'')}
+<label>Desonerado<select data-l="desonerado" ${trav?'disabled':''}><option value="">—</option><option value="true" ${l.desonerado===true?'selected':''}>Sim</option><option value="false" ${l.desonerado===false?'selected':''}>Não</option></select></label>
+<label>Edital exige unitário ≤ referencial<select data-l="criterio_unitario" ${trav?'disabled':''}><option value="">—</option><option value="true" ${l.criterio_unitario===true?'selected':''}>Sim</option><option value="false" ${l.criterio_unitario===false?'selected':''}>Não</option></select></label></div>
+<h2 style="margin-top:20px">BDI do órgão (do edital)</h2><p class="mu">Somado a cada preço da planilha antes do desconto. Fórmula do Acórdão 2622/2013-TCU.</p><div class="g">${['ac','s','r','g','df','l','pis','cofins','iss','cprb'].map(bi).join('')}</div>
+<div class="fx" id="bdifx"></div><div class="row" style="margin-top:10px"><button class="p" id="salva" ${trav?'disabled':''}>Salvar regras e BDI</button></div></div>
+<div class="card np"><h2>Desconto</h2><p class="mu">Aplicado sobre o preço com o BDI do órgão, arredondado uma vez pela regra do edital. A sobra de centavos vai para o item escolhido ou, se vazio, para o de maior total e depois um de quantidade 1. Quantidade, código e descrição nunca mudam.</p>
+<div class="row"><label style="width:140px">Desconto (%)<input id="dd" inputmode="decimal" value="${o.desconto_pedido!=null?Q(o.desconto_pedido):''}" ${trav?'disabled':''}></label><label style="width:160px">Item da sobra (opcional)<input id="di" placeholder="Ex.: 1.1" value="${E(o.item_sobra||'')}" ${trav?'disabled':''}></label><button id="sim" ${trav?'disabled':''}>Simular</button><button class="p" id="apl" ${trav?'disabled':''}>Aplicar</button></div><div id="simr"></div></div>
+<div class="card"><h2>Alertas</h2>${O.alertas.map(a=>`<div class="al ${a.nivel==='bloqueia'?'bl':a.aceito_por?'ok':''}"><b>${a.nivel==='bloqueia'?'Bloqueia':'Aviso'}:</b> ${E(a.regra)} <span class="mu">${E(a.valor||'')}${a.item_id?' · item '+E(O.itens.find(i=>i.id===a.item_id)?.numero):''}</span>
+${a.nivel==='avisa'?`<input class="np" data-j="${a.id}" placeholder="Justificativa (aceita o aviso)" value="${E(a.justificativa||'')}" ${trav?'disabled':''}>${a.aceito_por?`<div class="mu">Aceito por ${E(a.aceito_por)}</div>`:''}`:''}</div>`).join('')||'<p class="mu">Nenhum alerta. Aplique um desconto para gerar a conferência.</p>'}
+${O.itens.some(i=>i.avisos?.length)?`<p class="mu">${O.itens.filter(i=>i.avisos?.length).length} item(ns) com aviso de importação (passe o mouse no ⚠ da tabela).</p>`:''}</div>
+<div class="card"><h2>Planilha</h2><div class="pr"><img src="logo.png" style="height:50px"><p><b>${E(l.orgao||'')}</b> · ${E(l.objeto||o.nome)} · Edital ${E(l.edital||'–')} · BDI ${b.bdi_calc!=null?P((+b.bdi_calc).toFixed(2)):'–'} · ${new Date().toLocaleDateString('pt-BR')}</p></div>
+<div class="tw"><table><thead><tr><th>Item</th><th>Código</th><th>Fonte</th><th>Descrição</th><th>Und</th><th class="n">Quant.</th><th class="n">${bdi==null?'Unit. órgão (sem BDI)':'Unit. ref. (com BDI)'}</th><th class="n">Unit. proposta</th><th class="n">Total proposta</th><th class="n">Desc.</th></tr></thead><tbody>
+${O.itens.map(i=>{if(i.tipo==='etapa'){const st=sv.filter(s=>s.numero.startsWith(i.numero+'.')).reduce((s,x)=>s+(+(x.total_final??x.total_planilha)||0),0);return`<tr class="et"><td>${E(i.numero)}</td><td colspan="7">${E(i.descricao)}</td><td class="n">${R(st)}</td><td></td></tr>`}
+ return`<tr class="${i.recebe_residuo?'res':''}"><td>${E(i.numero)}${i.avisos?.length?` <span class="av np" title="${E(i.avisos.join('; '))}">⚠</span>`:''}</td><td>${E(i.codigo)}</td><td>${E(i.fonte)}</td><td>${E(i.descricao)}</td><td>${E(i.unidade)}</td><td class="n">${Q(i.quantidade)}</td><td class="n">${Q(uref(i))}</td><td class="n">${Q(i.unit_final)}</td><td class="n">${R(i.total_final??i.total_planilha)}</td><td class="n">${i.desconto_pct!=null?P((+i.desconto_pct).toFixed(2)):''}</td></tr>`}).join('')}
+<tr class="et"><td colspan="8">TOTAL ${temP?'DA PROPOSTA':'DA PLANILHA'}</td><td class="n">${R(temP?totP:o.total_planilha)}</td><td></td></tr></tbody></table></div>
+<div class="pr"><p>Valor do órgão R$ ${R(ref)} · Proposta R$ ${R(temP?totP:o.total_planilha)} · ${pct==null?'':P((pct).toFixed(4))+' do valor do órgão'}</p></div></div>`;
+ const fx=()=>{const v={};document.querySelectorAll('[data-b]').forEach(x=>v[x.dataset.b]=nb(x.value)||0);const c=bdiCalc(v),tp=document.querySelector('[data-l=tipo_obra]').value,f=O.o.faixa&&O.o.faixa.tipo_obra===tp?O.o.faixa:null,mx=nb(document.querySelector('[data-l=bdi_max_edital]').value);
+  $('#bdifx').innerHTML=`BDI calculado: <b>${P(c.toFixed(2))}</b>`+(f?` · faixa do TCU para ${TIPOS[tp]}: ${P(f.q1)} a ${P(f.q3)} (médio ${P(f.medio)}) ${c<f.q1||c>f.q3?'<b style="color:var(--av)">fora da faixa: justifique</b>':'<b style="color:var(--ok)">dentro da faixa</b>'}${f.conferido?'':' <span class="mu">(faixa a conferir no texto do acórdão)</span>'}`:tp?' · salve para ver a faixa do TCU':'')+(mx!=null&&c>mx?' · <b style="color:var(--bl)">acima do máximo do edital</b>':'')};
+ document.querySelectorAll('[data-b],[data-l]').forEach(x=>x.oninput=fx);fx();
+ $('#salva').onclick=async()=>{const d={},bd={};document.querySelectorAll('[data-l]').forEach(x=>{let v=x.value;if(['valor_orgao','bdi_max_edital'].includes(x.dataset.l))v=nb(v);else if(['desonerado','criterio_unitario'].includes(x.dataset.l))v=v===''?null:v==='true';d[x.dataset.l]=v});
+  document.querySelectorAll('[data-b]').forEach(x=>bd[x.dataset.b]=nb(x.value)||0);if(Object.values(bd).some(v=>v))d.bdi=bd;
+  try{await api('regras',{id:o.id,d});msg('Regras salvas.');abre(o.id)}catch(e){msg('Não salvei: '+(e.erro||e))}};
+ const desc=async g=>{const d=nb($('#dd').value);if(d==null||!(d>=0&&d<100))return msg('Informe o desconto em %.');try{const r=await api('desconto',{id:o.id,desconto:d,item:$('#di').value.trim()||null,gravar:g});
+  if(g){msg('Desconto aplicado.');return abre(o.id)}$('#simr').innerHTML=`<div class="k" style="margin-top:14px"><div><span>Total da proposta</span><b>R$ ${R(r.total_final)}</b></div><div><span>Alvo</span><b>R$ ${R(r.alvo)}</b></div><div><span>Diferença</span><b>R$ ${R(r.sobra_restante)}</b></div><div><span>% do órgão</span><b>${P(r.percentual_do_orgao)}</b></div><div><span>Desconto por item</span><b>${P(r.menor_desconto_item)} a ${P(r.maior_desconto_item)}</b></div><div><span>Sobra em</span><b>${E((r.itens_sobra||[]).join(', ')||'–')}</b></div></div>
+  ${r.inexequivel?'<div class="al bl">Abaixo de 75% do valor do órgão: inexequível (Lei 14.133, art. 59, §4º).</div>':r.garantia!=null?'<div class="al">Abaixo de 85%: garantia adicional de R$ '+R(r.garantia)+' (art. 59, §5º).</div>':''}${r.itens_sem_preco?'<div class="al bl">'+r.itens_sem_preco+' item(ns) sem preço na planilha.</div>':''}${r.itens_acima_referencial?`<div class="al bl">${r.itens_acima_referencial} item(ns) acima do referencial.</div>`:''}`}catch(e){msg('Não calculei: '+(e.erro||e))}};
+ $('#sim').onclick=()=>desc(false);$('#apl').onclick=()=>desc(true);
+ document.querySelectorAll('[data-j]').forEach(x=>x.onchange=async()=>{try{await api('justifica',{id:o.id,alerta:+x.dataset.j,j:x.value,aceito:!!x.value.trim()});abre(o.id)}catch(e){msg(e.erro||'Não salvei a justificativa.')}});
+ const sit=s=>async()=>{try{await api('situacao',{id:o.id,s});abre(o.id)}catch(e){msg(e.erro||'Não mudei a situação.')}};
+ if($('#s0'))$('#s0').onclick=sit('rascunho');if($('#s1'))$('#s1').onclick=sit('conferido');if($('#s2'))$('#s2').onclick=sit('enviado');
+ $('#pdf').onclick=()=>print();$('#xl').onclick=()=>excel(temP,totP,ref)}
+function excel(temP,totP,ref){const o=O.o,l=o.lic||{},b=o.bdi||{},sv=O.itens.filter(i=>i.tipo==='servico');
+ const a=[['ABK ENGENHARIA E CONSULTORIA LTDA'],['Órgão',l.orgao||''],['Objeto',l.objeto||o.nome],['Edital',l.edital||''],['BDI (%)',b.bdi_calc!=null?+(+b.bdi_calc).toFixed(2):''],['Data',new Date().toLocaleDateString('pt-BR')],[],['ITEM','CÓDIGO','FONTE','DESCRIÇÃO','UND','QUANTIDADE','PREÇO UNITÁRIO R$','PREÇO TOTAL R$']];
+ for(const i of O.itens){if(i.tipo==='etapa'){a.push([i.numero,'','',i.descricao,'','','',+sv.filter(s=>s.numero.startsWith(i.numero+'.')).reduce((s,x)=>s+(+(x.total_final??x.total_planilha)||0),0).toFixed(2)]);continue}
+  a.push([i.numero,i.codigo,i.fonte,i.descricao,i.unidade,+i.quantidade,+(i.unit_final??i.unit_planilha),+(i.total_final??i.total_planilha)])}
+ a.push([],['','','','VALOR TOTAL','','','',+(temP?totP:+o.total_planilha).toFixed(2)]);
+ const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:8},{wch:12},{wch:9},{wch:70},{wch:7},{wch:11},{wch:14},{wch:15}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Proposta');XLSX.writeFile(wb,'Proposta ABK - '+o.nome.replace(/[\\/:*?"<>|]/g,'')+'.xlsx')}
+async function rota(){if(!TOK)return fora();try{const q=await api('quem');$('#eu').textContent=q.nome;const id=+location.hash.slice(1);id?await abre(id):await lista()}catch(e){if(e!=='sessao'){console.warn(e);$('#app').innerHTML='<div class="card">Não consegui carregar agora. Confira a internet e tente de novo.</div>'}}}
+addEventListener('hashchange',rota);rota();
+</script></body></html>
