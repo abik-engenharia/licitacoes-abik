@@ -28,7 +28,7 @@ input[type=checkbox]{width:auto;margin-right:6px}label{font-size:12px;font-weigh
 .al input{margin-top:8px}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--b);padding:8px;text-align:left;vertical-align:top}
 th{position:sticky;top:0;background:var(--f);font-size:12px;font-weight:600;color:var(--m)}td.n,th.n{text-align:right;white-space:nowrap}
-tbody tr:hover td{background:#fafbfc}tr.et td{background:var(--f);font-weight:600}tr.res td{background:#eef4ff}.av{color:var(--av);cursor:help}
+tbody tr:hover td{background:#fafbfc}tr.et td{background:var(--f);font-weight:600}tr.res td{background:#eef4ff}tr.srv{cursor:pointer}tr.cp>td,tr.cp:hover>td{background:var(--f);padding:12px}tr.cp table{background:#fff}tr.cp th{position:static}.av{color:var(--av);cursor:help}
 .tw{max-height:70vh;overflow:auto;border:1px solid var(--b);border-radius:12px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>*{flex:0 0 auto;max-width:100%}
 .fx{font-size:13px;padding:10px 14px;border-radius:12px;background:var(--f);margin-top:12px}
 #msg{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;background:var(--t);color:#fff;padding:10px 18px;border-radius:12px;box-shadow:var(--sh);display:none;z-index:9}
@@ -62,23 +62,27 @@ $('#imp').onclick=importa}
 const nomeBase=b=>`${b.fonte} ${b.uf} ${b.mes.slice(5)}/${b.mes.slice(0,4)}${b.versao?' · tabela '+b.versao:''} · ${b.desonerado?'desonerada':'sem desoneração'}`;
 /*leitor*/
 // Planilhas da SEINFRA-CE (.xls): insumos em 4 colunas; composições em blocos "C0000 - NOME - UND" ... "Valor Geral:".
-function lerSeinfra(arquivos){const itens=[],versoes=new Set();let mes=null,abertas=0,fechadas=0;
- for(const buf of arquivos){const wb=XLSX.read(buf);let comp=null;
+function lerSeinfra(arquivos){const itens=[],comps=[],versoes=new Set();let mes=null,abertas=0,fechadas=0,semSoma=0;
+ for(const buf of arquivos){const wb=XLSX.read(buf);let comp=null,linhas,grupo,soma;
   for(const nome of wb.SheetNames)for(const r of XLSX.utils.sheet_to_json(wb.Sheets[nome],{header:1,raw:true,defval:''})){
    const c=r.map(x=>typeof x==='string'?x.trim():x),linha=c.join(' ');let m;
    if(m=linha.match(/Tabela (\d{3}(?:\.\d+)?) - ENC/))versoes.add(m[1]);
    if(m=linha.match(/Emiss[ãa]o:\s*(\d\d)\/(\d\d)\/(\d{4})/))mes=m[3]+'-'+m[2];
-   if(m=String(c[0]).match(/^(C\d{3,6}) - ([\s\S]+?)\s+-\s+(\S+)$/)){comp=[m[1],'composicao',m[2].slice(0,500),m[3]];abertas++}
+   if(m=String(c[0]).match(/^(C\d{3,6}) - ([\s\S]+?)\s+-\s+(\S+)$/)){comp=[m[1],'composicao',m[2].slice(0,500),m[3]];linhas=new Map();grupo='';soma=0;abertas++}
    else if(/^C\d+\s+-/.test(c[0]))throw{erro:'Título de composição que não sei ler: '+c[0].slice(0,80)};
-   else if(comp&&c.includes('Valor Geral:')){itens.push([...comp,+c[c.length-1]||0]);comp=null;fechadas++}
+   else if(comp&&c.includes('Valor Geral:')){const v=+c[c.length-1]||0;itens.push([...comp,v]);
+    // composição cujas linhas não fecham com o total fica sem detalhamento
+    if(Math.abs(soma-v)>0.01)semSoma++;else for(const[filho,[coef,g]]of linhas)comps.push([comp[0],filho,+coef.toFixed(7),g]);comp=null;fechadas++}
    // a lista de insumos tem 4 colunas; as linhas dentro das composições têm 6
-   else if(c.length===4&&/^I\d{3,6}$/.test(c[0])&&typeof c[3]==='number')itens.push([c[0],'insumo',String(c[1]).slice(0,500),String(c[2]),c[3]])}}
+   else if(comp&&c.length===6&&/^[CGI]\d{3,6}$/.test(c[0])&&typeof c[3]==='number'&&typeof c[5]==='number'){const a=linhas.get(c[0]);if(a)a[0]+=c[3];else linhas.set(c[0],[c[3],grupo]);soma+=c[5]}
+   else if(comp&&typeof c[0]==='string'&&c[0]&&typeof c[3]!=='number')grupo=c[0].slice(0,60);
+   else if(c.length===4&&/^[GI]\d{3,6}$/.test(c[0])&&typeof c[3]==='number')itens.push([c[0],'insumo',String(c[1]).slice(0,500),String(c[2]),c[3]])}}
  if(versoes.size!==1)throw{erro:'Envie insumos e composições da mesma tabela (mesma versão e mesma desoneração).'};
  if(!mes)throw{erro:'Não achei a data de emissão. Inclua o arquivo de insumos.'};
  if(abertas!==fechadas)throw{erro:`Leitura incompleta: ${abertas-fechadas} composição(ões) sem valor.`};
  const versao=[...versoes][0];
  // na SEINFRA a tabela com final ".1" é a desonerada
- return{fonte:'SEINFRA',uf:'CE',mes,versao,desonerado:versao.endsWith('.1'),itens}}
+ return{fonte:'SEINFRA',uf:'CE',mes,versao,desonerado:versao.endsWith('.1'),itens,comp:comps,semSoma}}
 /*fim-leitor*/
 async function telaBases(){const l=await api('bases');$('#app').innerHTML=`<p><a href="#">← Orçamentos</a></p>
 <div class="card"><h2>Enviar base de preço</h2><p class="mu">SEINFRA-CE: escolha juntos os arquivos de insumos e de composições (.xls) da mesma tabela. Enviar de novo a mesma data substitui a base. O SINAPI ainda não é lido.</p>
@@ -86,7 +90,7 @@ async function telaBases(){const l=await api('bases');$('#app').innerHTML=`<p><a
 <div class="card"><h2>Bases guardadas</h2>${l.map(b=>`<p>${E(nomeBase(b))} <span class="mu">· ${b.itens} itens</span></p>`).join('')||'<p class="mu">Nenhuma base ainda.</p>'}</div>`;
  $('#ler').onclick=async()=>{const f=[...$('#bf').files];if(!f.length)return msg('Escolha os arquivos.');const res=$('#bres');res.innerHTML='<p class="mu">Lendo, aguarde...</p>';await new Promise(r=>setTimeout(r,50));
   try{const b=lerSeinfra(await Promise.all(f.map(x=>x.arrayBuffer()))),n=t=>b.itens.filter(i=>i[1]===t).length;
-   res.innerHTML=`<div class="al"><b>${E(nomeBase(b))}</b><br>${n('insumo')} insumos e ${n('composicao')} composições. Confira antes de enviar.</div><button class="p" id="env">Enviar</button>`;
+   res.innerHTML=`<div class="al"><b>${E(nomeBase(b))}</b><br>${n('insumo')} insumos e ${n('composicao')} composições (${b.comp.length} linhas). Confira antes de enviar.${b.semSoma?`<br><b>${b.semSoma} composição(ões) não somam o "Valor Geral": vão sem detalhamento.</b>`:''}</div><button class="p" id="env">Enviar</button>`;
    $('#env').onclick=async()=>{$('#env').disabled=true;try{await api('base_importa',{...b,arquivo:f.map(x=>x.name).join('; ')});msg('Base guardada.');telaBases()}catch(e){$('#env').disabled=false;msg('Não enviei: '+(e.erro||e))}}}
   catch(e){res.innerHTML='';msg(e.erro||'Não consegui ler o arquivo.')}}}
 /* ---------- importação da planilha ---------- */
@@ -153,7 +157,7 @@ ${O.itens.some(i=>i.avisos?.length)?`<p class="mu">${O.itens.filter(i=>i.avisos?
 <div class="card"><h2>Planilha</h2><div class="pr"><img src="logo.png" style="height:50px"><p><b>${E(l.orgao||'')}</b> · ${E(l.objeto||o.nome)} · Edital ${E(l.edital||'–')} · BDI ${bdiV!=null?P(bdiV.toFixed(2)):'–'} · ${new Date().toLocaleDateString('pt-BR')}</p></div>
 <div class="tw"><table><thead><tr><th>Item</th><th>Código</th><th>Fonte</th><th>Descrição</th><th>Und</th><th class="n">Quant.</th>${com?'<th class="n np">Unit. sem BDI</th>':''}<th class="n">${com?'Unit. órgão (com BDI)':bdi==null?'Unit. órgão (sem BDI)':'Unit. ref. (com BDI)'}</th><th class="n">Unit. proposta</th><th class="n">Total proposta</th><th class="n">Desc.</th><th class="n np">Base (sem BDI)</th><th class="np">Conferência</th></tr></thead><tbody>
 ${O.itens.map(i=>{if(i.tipo==='etapa'){const st=sv.filter(s=>s.numero.startsWith(i.numero+'.')).reduce((s,x)=>s+(+(x.total_final??x.total_planilha)||0),0);return`<tr class="et"><td>${E(i.numero)}</td><td colspan="6">${E(i.descricao)}</td>${com?'<td class="np"></td>':''}<td></td><td class="n">${R(st)}</td><td></td><td class="np" colspan="2"></td></tr>`}
- return`<tr class="${i.recebe_residuo?'res':''}"><td>${E(i.numero)}${i.avisos?.length?` <span class="av np" title="${E(i.avisos.join('; '))}">⚠</span>`:''}</td><td>${E(i.codigo)}</td><td>${E(i.fonte)}</td><td>${E(i.descricao)}</td><td>${E(i.unidade)}</td><td class="n">${Q(i.quantidade)}</td>${com?`<td class="n np">${Q(semB(i))}</td>`:''}<td class="n">${Q(uref(i))}</td><td class="n">${Q(i.unit_final)}</td><td class="n">${R(i.total_final??i.total_planilha)}</td><td class="n">${i.desconto_pct!=null?P((+i.desconto_pct).toFixed(2)):''}</td>${celB(i)}</tr>`}).join('')}
+ return`<tr class="srv ${i.recebe_residuo?'res':''}" data-item="${i.id}" tabindex="0" title="Ver a composição"><td>${E(i.numero)}${i.avisos?.length?` <span class="av np" title="${E(i.avisos.join('; '))}">⚠</span>`:''}</td><td>${E(i.codigo)}</td><td>${E(i.fonte)}</td><td>${E(i.descricao)}</td><td>${E(i.unidade)}</td><td class="n">${Q(i.quantidade)}</td>${com?`<td class="n np">${Q(semB(i))}</td>`:''}<td class="n">${Q(uref(i))}</td><td class="n">${Q(i.unit_final)}</td><td class="n">${R(i.total_final??i.total_planilha)}</td><td class="n">${i.desconto_pct!=null?P((+i.desconto_pct).toFixed(2)):''}</td>${celB(i)}</tr>`}).join('')}
 <tr class="et"><td colspan="6">TOTAL ${temP?'DA PROPOSTA':'DA PLANILHA'}</td>${com?'<td class="np"></td>':''}<td></td><td></td><td class="n">${R(temP?totP:o.total_planilha)}</td><td></td><td class="np" colspan="2"></td></tr></tbody></table></div>
 <div class="pr"><p>Valor do órgão R$ ${R(ref)} · Proposta R$ ${R(temP?totP:o.total_planilha)} · ${pct==null?'':P((pct).toFixed(4))+' do valor do órgão'}</p></div></div>`;
  const fx=()=>{const v={};document.querySelectorAll('[data-b]').forEach(x=>v[x.dataset.b]=nb(x.value)||0);const c=bdiCalc(v),tp=document.querySelector('[data-l=tipo_obra]').value,f=O.o.faixa&&O.o.faixa.tipo_obra===tp?O.o.faixa:null,mx=nb(document.querySelector('[data-l=bdi_max_edital]').value);
@@ -170,7 +174,19 @@ ${O.itens.map(i=>{if(i.tipo==='etapa'){const st=sv.filter(s=>s.numero.startsWith
  document.querySelectorAll('[data-j]').forEach(x=>x.onchange=async()=>{try{await api('justifica',{id:o.id,alerta:+x.dataset.j,j:x.value,aceito:!!x.value.trim()});abre(o.id)}catch(e){msg(e.erro||'Não salvei a justificativa.')}});
  const sit=s=>async()=>{try{await api('situacao',{id:o.id,s});abre(o.id)}catch(e){msg(e.erro||'Não mudei a situação.')}};
  if($('#s0'))$('#s0').onclick=sit('rascunho');if($('#s1'))$('#s1').onclick=sit('conferido');if($('#s2'))$('#s2').onclick=sit('enviado');
+ document.querySelectorAll('tr[data-item]').forEach(tr=>{tr.onclick=()=>composicao(tr);tr.onkeydown=e=>{if(e.key==='Enter')composicao(tr)}});
  $('#pdf').onclick=()=>print();$('#xl').onclick=()=>excel(temP,totP,ref)}
+const K=v=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:7});
+async function composicao(tr){if(tr.nextElementSibling?.classList.contains('cp'))return tr.nextElementSibling.remove();
+ const l=document.createElement('tr');l.className='cp np';l.innerHTML=`<td colspan="${tr.closest('table').tHead.rows[0].cells.length}">Carregando...</td>`;tr.after(l);
+ try{const c=await api('composicao',{item:+tr.dataset.item}),td=l.firstChild;
+  if(c.situacao!=='ok'){td.innerHTML=`<span class="mu">${E(c.situacao)}</span>`;return}
+  const dif=(1-c.fator)*100;
+  td.innerHTML=`<p><b>Composição</b> <span class="mu">· preços da base iguais, só o coeficiente muda (${dif>=0?'−':'+'}${P(Math.abs(dif).toFixed(2))} sobre a base · desconto sobre o órgão ${P((+c.desconto||0).toFixed(2))})</span></p>
+<table><thead><tr><th>Grupo</th><th>Código</th><th>Descrição</th><th>Und</th><th class="n">Coef. base</th><th class="n">Coef. ajustado</th><th class="n">Preço</th><th class="n">Total base</th><th class="n">Total ajustado</th></tr></thead><tbody>
+${c.linhas.map(x=>`<tr><td>${E(x.grupo)}</td><td>${E(x.codigo)}</td><td>${E(x.descricao)}</td><td>${E(x.unidade)}</td><td class="n">${K(x.coef)}</td><td class="n">${K(x.coef_aj)}${x.sobra?' *':''}</td><td class="n">${Q(x.preco)}</td><td class="n">${R(x.total)}</td><td class="n">${R(x.total_aj)}</td></tr>`).join('')}
+<tr class="et"><td colspan="7">Sem BDI</td><td class="n">${R(c.soma_base)}</td><td class="n">${R(c.sem_bdi)}</td></tr><tr><td colspan="8">BDI ${P(c.bdi)}</td><td class="n">${R(c.bdi_valor)}</td></tr><tr class="et"><td colspan="8">Unitário da proposta</td><td class="n">${R(c.unit_final)}</td></tr></tbody></table>${c.linhas.some(x=>x.sobra)?'<p class="mu">* linha que recebe os centavos do arredondamento.</p>':''}`}
+ catch(e){l.remove();msg('Não carreguei a composição: '+(e.erro||e))}}
 function excel(temP,totP,ref){const o=O.o,l=o.lic||{},b=o.bdi||{},sv=O.itens.filter(i=>i.tipo==='servico');
  const a=[['ABK ENGENHARIA E CONSULTORIA LTDA'],['Órgão',l.orgao||''],['Objeto',l.objeto||o.nome],['Edital',l.edital||''],['BDI (%)',b.bdi_calc!=null?+(+b.bdi_calc).toFixed(2):o.preco_com_bdi&&o.bdi_embutido!=null?+o.bdi_embutido:''],['Data',new Date().toLocaleDateString('pt-BR')],[],['ITEM','CÓDIGO','FONTE','DESCRIÇÃO','UND','QUANTIDADE','PREÇO UNITÁRIO R$','PREÇO TOTAL R$']];
  for(const i of O.itens){if(i.tipo==='etapa'){a.push([i.numero,'','',i.descricao,'','','',+sv.filter(s=>s.numero.startsWith(i.numero+'.')).reduce((s,x)=>s+(+(x.total_final??x.total_planilha)||0),0).toFixed(2)]);continue}
